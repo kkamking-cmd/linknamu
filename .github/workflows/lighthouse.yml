@@ -9,6 +9,11 @@ on:
 permissions:
   contents: read
 
+# 같은 브랜치에 연달아 올리면 진행 중이던 이전 검사는 취소하고 최신 코드만 잽니다.
+concurrency:
+  group: lighthouse-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   lighthouse:
     runs-on: ubuntu-latest
