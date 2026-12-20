@@ -45,3 +45,6 @@ Thumbs.db
 
 .vercel
 .env*
+
+# Lighthouse CI 측정 결과
+.lighthouseci/
