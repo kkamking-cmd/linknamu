@@ -8,6 +8,25 @@ async function clicksCollection() {
   return db.collection<ClickDoc>("clicks");
 }
 
+/**
+ * 페이지용: 클릭 수를 timeoutMs 안에 가져오고, 실패하거나 늦으면 null 을 돌려줍니다(절대 reject 하지 않음).
+ * DB가 응답하지 않을 때 드라이버 기본 대기(30초) 동안 페이지 로딩이 매달리지 않게 하는 한도입니다.
+ */
+export async function getClickCountsOrNull(ids: string[], timeoutMs: number): Promise<Record<string, number> | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`${timeoutMs}ms 안에 응답이 없습니다.`)), timeoutMs);
+  });
+  try {
+    return await Promise.race([getClickCounts(ids), timeout]);
+  } catch (err) {
+    console.error("[clicks] 클릭 수 조회 실패", err);
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** 주어진 링크들의 클릭 수를 한 번에 가져옵니다. 기록이 없는 링크는 0입니다. */
 export async function getClickCounts(ids: string[]): Promise<Record<string, number>> {
   const col = await clicksCollection();

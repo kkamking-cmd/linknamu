@@ -1,41 +1,39 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
+import ClickCount, { CountBadge } from "@/components/ClickCount";
 import LinkCard from "@/components/LinkCard";
 import type { LinkItem } from "@/data/profile";
 
 type Counts = Record<string, number>;
 
-const has = (counts: Counts, id: string) => Object.hasOwn(counts, id);
-
-// 클릭 수는 늘기만 하므로, 늦게 도착한 응답이 더 작은 값으로 덮어쓰지 않도록 큰 값을 남깁니다.
-function mergeMax(prev: Counts, next: Counts): Counts {
-  const merged = { ...prev };
-  for (const [id, n] of Object.entries(next)) merged[id] = Math.max(has(merged, id) ? merged[id] : 0, n);
-  return merged;
-}
+const get = (counts: Counts, id: string) => (Object.hasOwn(counts, id) ? counts[id] : undefined);
 
 type Props = {
   links: LinkItem[];
-  /** 서버가 페이지와 함께 보낸 클릭 수. 아직 모르면 null 이고, 카드에는 "–"가 보입니다. */
-  initialCounts: Counts | null;
+  /** 서버가 페이지와 함께 이어서 보내는 클릭 수(실패·시간 초과면 null) */
+  countsPromise: Promise<Counts | null>;
 };
 
-export default function LinkList({ links, initialCounts }: Props) {
-  const [counts, setCounts] = useState<Counts>(() => initialCounts ?? {});
+export default function LinkList({ links, countsPromise }: Props) {
+  // 카드는 숫자를 기다리지 않고 바로 눌리게 두고, 숫자 칸만 서버 값이 오는 대로 채웁니다.
+  const [confirmed, setConfirmed] = useState<Counts>({});
+  const [pending, setPending] = useState<Counts>({});
 
   function handleClick(id: string) {
-    // 숫자를 알 때만 화면에 바로 +1 합니다(모르는 숫자에 1을 더하면 틀린 값이 됩니다).
-    // 서버 기록은 뒤에서 보냅니다(링크는 새 탭에서 그대로 열림).
-    const known = has(counts, id);
-    if (known) setCounts((prev) => ({ ...prev, [id]: prev[id] + 1 }));
+    // 화면에는 응답 전에 +1 해 두고(숫자를 알 때만 보임), 서버 기록은 뒤에서 보냅니다(링크는 새 탭에서 그대로 열림).
+    setPending((prev) => ({ ...prev, [id]: (get(prev, id) ?? 0) + 1 }));
+    const settle = () => setPending((prev) => ({ ...prev, [id]: Math.max(0, (get(prev, id) ?? 0) - 1) }));
     fetch(`/api/clicks/${encodeURIComponent(id)}`, { method: "POST", keepalive: true })
       .then((res) => (res.ok ? res.json() : Promise.reject(new Error(`HTTP ${res.status}`))))
-      .then((data: { count: number }) => setCounts((prev) => mergeMax(prev, { [id]: data.count })))
+      .then((data: { count: number }) => {
+        // 늦게 도착한 응답이 더 작은 값으로 덮어쓰지 않도록 큰 값을 남깁니다.
+        setConfirmed((prev) => ({ ...prev, [id]: Math.max(get(prev, id) ?? 0, data.count) }));
+        settle();
+      })
       .catch((err) => {
         console.error("클릭 수를 기록하지 못했습니다.", err);
-        // 기록에 실패하면 화면에 미리 올린 1을 되돌립니다.
-        if (known) setCounts((prev) => ({ ...prev, [id]: Math.max(0, prev[id] - 1) }));
+        settle(); // 실패하면 미리 올린 1을 되돌립니다.
       });
   }
 
@@ -43,11 +41,16 @@ export default function LinkList({ links, initialCounts }: Props) {
     <ul className="mt-12 flex flex-col gap-4.5 sm:gap-5">
       {links.map((link) => (
         <li key={link.id}>
-          <LinkCard
-            link={link}
-            count={has(counts, link.id) ? counts[link.id] : null}
-            onClick={() => handleClick(link.id)}
-          />
+          <LinkCard link={link} onClick={() => handleClick(link.id)}>
+            <Suspense fallback={<CountBadge count={null} loading />}>
+              <ClickCount
+                countsPromise={countsPromise}
+                id={link.id}
+                confirmed={get(confirmed, link.id)}
+                pending={get(pending, link.id) ?? 0}
+              />
+            </Suspense>
+          </LinkCard>
         </li>
       ))}
     </ul>
