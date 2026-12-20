@@ -2,7 +2,8 @@ import type { LinkItem } from "@/data/profile";
 
 type Props = {
   link: LinkItem;
-  count: number;
+  /** 클릭 수. 아직 모르면 null — "0회"로 잘못 보이지 않게 "–"를 표시합니다. */
+  count: number | null;
   onClick: () => void;
 };
 
@@ -18,10 +19,10 @@ export default function LinkCard({ link, count, onClick }: Props) {
       {link.label}
       {/* 클릭 수 — 라벨은 가운데 그대로 두고 오른쪽 끝에 작게 표시 */}
       <span
-        aria-label={`클릭 ${count}회`}
+        aria-label={count === null ? "클릭 수 불러오는 중" : `클릭 ${count}회`}
         className="absolute top-1/2 right-6 -translate-y-1/2 text-xs font-medium text-ink-muted tabular-nums"
       >
-        {count}회
+        {count === null ? "–" : `${count}회`}
       </span>
     </a>
   );
